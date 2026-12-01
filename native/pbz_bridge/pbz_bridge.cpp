@@ -29,17 +29,22 @@ constexpr int kObjectItemSize = 0x18;
 constexpr uint32_t kObjectsPerChunk = 64 * 1024;
 constexpr uint32_t kRFClassDefaultObject = 0x10;
 
-// PBZ Steam build 26367565. The bridge fails closed on any other executable.
-constexpr uint32_t kBuildTimestamp = 1793568319;
-constexpr uint32_t kBuildImageSize = 504082432;
-constexpr uintptr_t kGObjectsRva = 0x0DE28C50;
-constexpr uintptr_t kProcessEventRva = 0x01630720;
-constexpr uintptr_t kFNameCtorRva = 0x01439BC0;
+// PBZ Steam build shipped 2026-11-28. The bridge fails closed on any other executable.
+constexpr uint32_t kBuildTimestamp = 1795633005;
+constexpr uint32_t kBuildImageSize = 490778624;
+constexpr uintptr_t kGObjectsRva = 0x0DE22C50;
+constexpr uintptr_t kProcessEventRva = 0x01632EE0;
+constexpr uintptr_t kFNameCtorRva = 0x0143C330;
 
 constexpr size_t kUObjectClassOffset = 0x10;
 constexpr size_t kUObjectNameOffset = 0x18;
 constexpr size_t kUObjectOuterOffset = 0x20;
 constexpr size_t kUObjectFlagsOffset = 0x08;
+constexpr size_t kStructChildPropertiesOffset = 0x50;
+constexpr size_t kFunctionFuncOffset = 0x128;
+constexpr size_t kFieldNextOffset = 0x10;
+constexpr size_t kFieldNameOffset = 0x20;
+constexpr size_t kPropertyOffsetInternal = 0x44;
 
 constexpr size_t kSaveGameParamSlotOffset = 0x78;
 constexpr size_t kSaveGameParamAdvancedOffset = 0x94;
@@ -426,7 +431,7 @@ bool validate_game_build(std::wstring& error) {
     if (nt->FileHeader.TimeDateStamp != kBuildTimestamp || nt->OptionalHeader.SizeOfImage != kBuildImageSize) {
         char message[256];
         snprintf(message, sizeof(message),
-                 "当前 PBZ.exe 版本不匹配（timestamp=%lu image=%lu），桥接仅支持 Steam build 26367565",
+                 "当前 PBZ.exe 版本不匹配（timestamp=%lu image=%lu），桥接仅支持 timestamp 1795633005 / image 490778624",
                  static_cast<unsigned long>(nt->FileHeader.TimeDateStamp),
                  static_cast<unsigned long>(nt->OptionalHeader.SizeOfImage));
         error = utf8_to_wide(message);
@@ -608,6 +613,24 @@ bool find_object_by_class_name(
     return live_object != nullptr || fallback_object != nullptr;
 }
 
+void* find_class_object_by_name(const FName& class_name) {
+    void* result = nullptr;
+    FName class_meta_name = make_fname(L"Class");
+    FName script_struct_name = make_fname(L"ScriptStruct");
+    for_each_uobject([&](void* object) {
+        if (!fname_equals(object_name(object), class_name)) return false;
+        void* cls = object_class(object);
+        if (!cls) return false;
+        FName cls_name = object_name(cls);
+        if (!fname_equals(cls_name, class_meta_name) && !fname_equals(cls_name, script_struct_name)) {
+            return false;
+        }
+        result = object;
+        return true;
+    });
+    return result;
+}
+
 bool find_property_offset(
     void* cls, const FName& property_name, uint32_t& value_offset, std::wstring& error) {
     value_offset = 0;
@@ -615,25 +638,41 @@ bool find_property_offset(
         error = L"目标 UClass 为空";
         return false;
     }
-    auto* property = *reinterpret_cast<unsigned char**>(static_cast<unsigned char*>(cls) + 0x50);
+    auto* property = *reinterpret_cast<unsigned char**>(
+        static_cast<unsigned char*>(cls) + kStructChildPropertiesOffset);
     if (!property) {
         error = L"目标 UClass 属性表不可用";
         return false;
     }
-    constexpr size_t kPropertyStride = 0x80;
-    constexpr size_t kPropertyNameOffset = 0x20;
-    constexpr size_t kPropertyOffsetInternal = 0x44;
     constexpr size_t kMaxProperties = 0x2000;
-    for (size_t index = 0; index < kMaxProperties; ++index) {
-        auto* entry = property + index * kPropertyStride;
-        auto name = *reinterpret_cast<FName*>(entry + kPropertyNameOffset);
-        if (name.index != property_name.index) continue;
-        value_offset = *reinterpret_cast<uint32_t*>(entry + kPropertyOffsetInternal);
-        if (value_offset > 0 && value_offset < 0x10000) return true;
-        break;
+    for (size_t index = 0; property && index < kMaxProperties; ++index) {
+        auto name = *reinterpret_cast<FName*>(property + kFieldNameOffset);
+        if (fname_equals(name, property_name)) {
+            value_offset = *reinterpret_cast<uint32_t*>(property + kPropertyOffsetInternal);
+            if (value_offset > 0 && value_offset < 0x10000) return true;
+        }
+        property = *reinterpret_cast<unsigned char**>(property + kFieldNextOffset);
     }
     error = L"未找到目标属性";
     return false;
+}
+
+void* find_u_function(
+    const FName& class_name, const FName& function_name, std::wstring& error) {
+    void* cls = find_class_object_by_name(class_name);
+    if (!cls) {
+        error = L"未找到目标 UClass";
+        return nullptr;
+    }
+    void* function = nullptr;
+    for_each_uobject([&](void* object) {
+        if (!fname_equals(object_name(object), function_name)) return false;
+        if (object_outer(object) != cls) return false;
+        function = object;
+        return true;
+    });
+    if (!function) error = L"未找到目标 UFunction";
+    return function;
 }
 
 bool unlock_nightmare(std::wstring& error) {
@@ -705,17 +744,48 @@ bool query_trainer_value(const std::wstring& query, uint32_t& result, std::wstri
         void* fallback_object = nullptr;
         find_object_by_class_name(class_name, live_object, fallback_object);
         void* object = live_object ? live_object : fallback_object;
-        if (!object) {
+        void* cls = object ? object_class(object) : find_class_object_by_name(class_name);
+        if (!cls) {
             error = L"未找到目标 UClass";
             result = kFailure;
             return false;
         }
         uint32_t offset = 0;
-        if (!find_property_offset(object_class(object), property_name, offset, error)) {
+        if (!find_property_offset(cls, property_name, offset, error)) {
             result = kFailure;
             return false;
         }
         result = offset;
+        return true;
+    }
+    if (query.rfind(L"funcrva:", 0) == 0) {
+        auto body = query.substr(8);
+        size_t split = body.find(L'|');
+        if (split == std::wstring::npos) {
+            error = L"函数查询格式无效";
+            result = kFailure;
+            return false;
+        }
+        FName class_name = make_fname(body.substr(0, split).c_str());
+        FName function_name = make_fname(body.substr(split + 1).c_str());
+        if (class_name.index == 0 || function_name.index == 0) {
+            error = L"FName 构造失败";
+            result = kFailure;
+            return false;
+        }
+        void* function = find_u_function(class_name, function_name, error);
+        if (!function) {
+            result = kFailure;
+            return false;
+        }
+        uintptr_t native = *reinterpret_cast<uintptr_t*>(
+            static_cast<unsigned char*>(function) + kFunctionFuncOffset);
+        if (native < g_game_base || native >= g_game_base + kBuildImageSize) {
+            error = L"目标 UFunction 没有可 Hook 的原生代码";
+            result = kFailure;
+            return false;
+        }
+        result = static_cast<uint32_t>(native - g_game_base);
         return true;
     }
     error = L"未知查询";

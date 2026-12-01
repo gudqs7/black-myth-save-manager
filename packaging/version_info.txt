@@ -17,11 +17,11 @@ VSVersionInfo(
         [
           StringStruct('CompanyName', 'gudqs7'),
           StringStruct('FileDescription', '黑猴 / 影之刃零存档、Mod 与修改器管理'),
-          StringStruct('FileVersion', '1.9.3.0'),
+          StringStruct('FileVersion', '1.9.7.0'),
           StringStruct('InternalName', 'BlackMythSaveManager'),
           StringStruct('OriginalFilename', 'BlackMythSaveManager.exe'),
           StringStruct('ProductName', '黑猴 / 影之刃零存档、Mod 与修改器管理'),
-          StringStruct('ProductVersion', '1.9.3.0')
+          StringStruct('ProductVersion', '1.9.7.0')
         ]
       )
     ]),

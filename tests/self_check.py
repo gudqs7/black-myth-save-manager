@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import queue
 import shutil
+import struct
 import sys
 import tempfile
 import zipfile
@@ -182,6 +184,9 @@ def check_trainer_settings() -> None:
     assert defaults[app.BMW_GAME_KEY]["hotkeys"]["infinite_health"] == "数字键 2"
     assert defaults[app.BMW_GAME_KEY]["hotkeys"]["super_damage"] == "Ctrl+数字键 1"
     assert defaults[app.PBZ_GAME_KEY]["hotkeys"]["unlock_nightmare"] == "Alt+数字键 2"
+    assert defaults[app.PBZ_GAME_KEY]["hotkeys"]["medicine_no_decrease"] == "Ctrl+数字键 5"
+    assert defaults[app.PBZ_GAME_KEY]["hotkeys"]["save_position"] == "Alt+数字键 /"
+    assert defaults[app.PBZ_GAME_KEY]["hotkeys"]["return_position"] == "Alt+数字键 *"
     assert defaults[app.PBZ_GAME_KEY]["values"]["damage_multiplier"] == 2.0
     assert [spec.key for spec in trainer_core.BMW_FEATURES][-1] == "game_speed"
     assert trainer_core.FEATURE_BY_KEY[app.BMW_GAME_KEY]["edit_attack"].action == "value_toggle"
@@ -229,6 +234,10 @@ def check_trainer_settings() -> None:
     assert captured.virtual_key == 0x62
     assert captured.display == "Alt+数字键 2"
 
+    assert trainer_core.hotkey_from_tk_event(FakeKeyEvent("backslash")).virtual_key == 0xDC
+    assert trainer_core.hotkey_from_tk_event(FakeKeyEvent("minus")).virtual_key == 0xBD
+    assert trainer_core.hotkey_from_tk_event(FakeKeyEvent("equal")).virtual_key == 0xBB
+
 
 def check_trainer_patterns() -> None:
     bmw = Path(r"E:\SteamLibrary\steamapps\common\BlackMythWukong\b1\Binaries\Win64\b1-Win64-Shipping.exe")
@@ -241,6 +250,246 @@ def check_trainer_patterns() -> None:
         matches = trainer_core.scan_executable_patterns(pbz, trainer_core.PBZ_PATTERNS)
         assert set(matches) == set(trainer_core.PBZ_PATTERNS)
         assert trainer_core.find_code_caves(pbz)
+
+
+def check_trainer_read_cache() -> None:
+    class FakeMemory:
+        def __init__(self, data: bytearray) -> None:
+            self.data = data
+            self.base = 0x1000
+
+        def read(self, address: int, size: int) -> bytes:
+            offset = address - self.base
+            return bytes(self.data[offset : offset + size])
+
+        def write_u32(self, address: int, value: int) -> None:
+            self.write(address, struct.pack("<I", value))
+
+        def write_float(self, address: int, value: float) -> None:
+            self.write(address, struct.pack("<f", value))
+
+        def write(self, address: int, value: bytes) -> None:
+            offset = address - self.base
+            self.data[offset : offset + len(value)] = value
+            if address != self.base + trainer_core.DATA_WRITE_REQUEST or value != b"\x01\x00\x00\x00":
+                return
+            attr_id = struct.unpack_from("<I", self.data, trainer_core.DATA_WRITE_INDEX)[0]
+            number = struct.unpack_from("<f", self.data, trainer_core.DATA_WRITE_VALUE)[0]
+            cache_offset = {
+                trainer_core.BMW_ATTR_HP: trainer_core.DATA_READ_HP,
+                trainer_core.BMW_ATTR_ATK: trainer_core.DATA_READ_ATTACK,
+                trainer_core.BMW_ATTR_TENACITY: trainer_core.DATA_READ_TENACITY,
+                trainer_core.BMW_ATTR_DMG_ADDITION: trainer_core.DATA_READ_DMG_ADDITION,
+            }[attr_id]
+            struct.pack_into("<f", self.data, cache_offset, number)
+            struct.pack_into("<I", self.data, trainer_core.DATA_WRITE_REQUEST, 0)
+            struct.pack_into("<I", self.data, trainer_core.DATA_WRITE_STATUS, 1)
+
+    data = bytearray(0x100)
+    struct.pack_into("<I", data, trainer_core.DATA_READ_VALID, 1)
+    struct.pack_into("<f", data, trainer_core.DATA_READ_HP, 905.0)
+    struct.pack_into("<f", data, trainer_core.DATA_READ_TENACITY, 0.0)
+    struct.pack_into("<f", data, trainer_core.DATA_READ_ATTACK, 172.0)
+
+    session = object.__new__(trainer_core.TrainerSession)
+    session.game_key = trainer_core.BMW_GAME_KEY
+    session.data_address = 0x1000
+    session.memory = FakeMemory(data)
+
+    assert session.read_display_values() == {
+        "infinite_health": 905.0,
+        "max_poise": 0.0,
+        "super_damage": 0.0,
+        "edit_attack": 172.0,
+    }
+    assert session.read_player_attribute(trainer_core.BMW_ATTR_HP) == 905.0
+    assert session.read_player_attribute(trainer_core.BMW_ATTR_ATK) == 172.0
+    session.write_player_attribute(trainer_core.BMW_ATTR_ATK, 173.0)
+    assert session.read_player_attribute(trainer_core.BMW_ATTR_ATK) == 173.0
+    session.write_player_attribute(trainer_core.BMW_ATTR_ATK, 172.0)
+
+    session.set_bmw_toggle("infinite_health", True)
+    assert session.bmw_monitor_mode(trainer_core.BMW_ATTR_HP) == 3
+    assert struct.unpack_from("<f", data, trainer_core.DATA_MONITOR_HP_VALUE)[0] == 999999.0
+    struct.pack_into("<f", data, trainer_core.DATA_MONITOR_HP_ORIGINAL, 905.0)
+    struct.pack_into("<I", data, trainer_core.DATA_MONITOR_HP_MODE, 1)
+    struct.pack_into("<f", data, trainer_core.DATA_READ_HP, 999999.0)
+    session.set_bmw_toggle("infinite_health", False)
+    assert session.bmw_monitor_mode(trainer_core.BMW_ATTR_HP) == 2
+    assert struct.unpack_from("<f", data, trainer_core.DATA_MONITOR_HP_VALUE)[0] == 905.0
+    struct.pack_into("<f", data, trainer_core.DATA_READ_HP, 905.0)
+    struct.pack_into("<I", data, trainer_core.DATA_MONITOR_HP_MODE, 0)
+    assert session.read_player_attribute(trainer_core.BMW_ATTR_HP) == 905.0
+
+
+def check_trainer_pbz_hooks() -> None:
+    class HookMemory:
+        def __init__(self, base: int) -> None:
+            self.base = base
+
+        def read(self, address: int, size: int) -> bytes:
+            if address == self.base + 0x1016:
+                return struct.pack("<i", 0x210)
+            if address == self.base + 0x2000:
+                return b"\x48\x89\x5c\x24\x08"
+            return b"\0" * size
+
+    session = object.__new__(trainer_core.TrainerSession)
+    session.game_key = trainer_core.PBZ_GAME_KEY
+    session.module = trainer_core.ProcessModule(
+        1, 0x140000000, 0x20000000, Path("PBZ.exe")
+    )
+    session.data_address = 0x1EBF120000
+    session.memory = HookMemory(session.module.base)
+    session.pbz_medicine_rva = 0x2000
+    assembled: list[tuple[str, int, int]] = []
+
+    def fake_install_hook(
+        name: str, target: int, hook_length: int, pre: str = "", post: str = ""
+    ) -> None:
+        code = trainer_core._assemble(pre, target + 0x1000)
+        code += trainer_core._assemble(post, target + 0x1000 + len(code))
+        assert code
+        assembled.append((name, hook_length, len(code)))
+
+    session.install_hook = fake_install_hook
+    session._install_pbz(
+        {
+            "location": trainer_core.PatternMatch(0, 0x1000),
+            "attributes": trainer_core.PatternMatch(0, 0x1100),
+        },
+        {"medicine", "location", "attributes"},
+    )
+    hook_lengths = {name: length for name, length, _size in assembled}
+    assert set(hook_lengths) == {"medicine", "location", "attributes"}
+    assert hook_lengths["medicine"] == 5
+    assert hook_lengths["location"] == 7
+
+    class ResolverMemory:
+        def __init__(self) -> None:
+            self.base = 0x140000000
+
+        def read(self, address: int, size: int) -> bytes:
+            if address == self.base + 0x2000:
+                code = bytearray(0xE0)
+                call_index = 0x40
+                code[call_index] = 0xE8
+                struct.pack_into(
+                    "<i",
+                    code,
+                    call_index + 1,
+                    0x3000 - (0x2000 + call_index + 5),
+                )
+                return bytes(code[:size])
+            if address == self.base + 0x3000:
+                return b"\x48\x89\x5C\x24\x18"[:size]
+            return b"\0" * size
+
+    session.memory = ResolverMemory()
+    session.module = trainer_core.ProcessModule(
+        1, session.memory.base, 0x20000000, Path("PBZ.exe")
+    )
+    assert session._resolve_pbz_medicine_native_rva(0x2000) == 0x3000
+
+    class PositionMemory:
+        def __init__(self) -> None:
+            self.base = 0x2000
+            self.data = bytearray(0x5000)
+
+        def read(self, address: int, size: int) -> bytes:
+            offset = address - self.base
+            return bytes(self.data[offset : offset + size])
+
+        def write(self, address: int, value: bytes) -> None:
+            offset = address - self.base
+            self.data[offset : offset + len(value)] = value
+
+        def write_u32(self, address: int, value: int) -> None:
+            self.write(address, struct.pack("<I", value))
+
+    session.memory = PositionMemory()
+    session.data_address = 0x3000
+    session._saved_pbz_position = None
+    data_offset = session.data_address - session.memory.base
+    struct.pack_into(
+        "<Q",
+        session.memory.data,
+        data_offset + trainer_core.DATA_PBZ_PLAYER_LOCATION,
+        0x5000,
+    )
+    struct.pack_into("<ddd", session.memory.data, 0x5000 - session.memory.base, 12.5, -3.0, 88.25)
+    session.save_pbz_position()
+    assert session._saved_pbz_position == (12.5, -3.0, 88.25)
+    session.return_pbz_position()
+    assert (
+        struct.unpack_from(
+            "<ddd", session.memory.data, data_offset + trainer_core.DATA_PBZ_SAVED_X
+        )[0]
+        == 12.5
+    )
+    assert (
+        struct.unpack_from(
+            "<I", session.memory.data, data_offset + trainer_core.DATA_PBZ_TELEPORT_TICKS
+        )[0]
+        == 60
+    )
+    struct.pack_into("<I", session.memory.data, data_offset + trainer_core.DATA_PBZ_READ_VALID, 1)
+    struct.pack_into(
+        "<f", session.memory.data, data_offset + trainer_core.DATA_PBZ_READ_HEALTH, 88.5
+    )
+    struct.pack_into(
+        "<f", session.memory.data, data_offset + trainer_core.DATA_PBZ_READ_HEALTH_MAX, 100.0
+    )
+    struct.pack_into(
+        "<f", session.memory.data, data_offset + trainer_core.DATA_PBZ_READ_SHACHI, 42.0
+    )
+    struct.pack_into(
+        "<f", session.memory.data, data_offset + trainer_core.DATA_PBZ_READ_SHACHI_MAX, 60.0
+    )
+    values = session.read_display_values()
+    assert values["infinite_health"] == "88.5 / 100"
+    assert "煞气 42 / 60" in values["summary"]
+    assert values["save_position"]
+    assert values["return_position"]
+
+
+def check_trainer_one_shot_routing() -> None:
+    class FakeSession:
+        game_key = trainer_core.PBZ_GAME_KEY
+
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def ensure_feature_hooks(self, feature_key: str) -> None:
+            self.calls.append(f"hook:{feature_key}")
+
+        def save_pbz_position(self) -> None:
+            self.calls.append("save")
+
+        def return_pbz_position(self) -> None:
+            self.calls.append("return")
+
+    session = FakeSession()
+    controller = object.__new__(trainer_core.TrainerController)
+    controller._session = session
+    controller.active_game_key = trainer_core.PBZ_GAME_KEY
+    controller.events = queue.Queue()
+    controller.bridge_path = Path("unused.dll")
+
+    unlock_calls: list[str] = []
+    original_inject = trainer_core.inject_and_call_export
+    trainer_core.inject_and_call_export = (
+        lambda *_args, **_kwargs: unlock_calls.append("unlock") or 0
+    )
+    try:
+        controller._handle_apply(trainer_core.PBZ_GAME_KEY, "save_position", None)
+        controller._handle_apply(trainer_core.PBZ_GAME_KEY, "return_position", None)
+    finally:
+        trainer_core.inject_and_call_export = original_inject
+
+    assert unlock_calls == []
+    assert "save" in session.calls
+    assert "return" in session.calls
 
 
 def make_zip(path: Path, files: dict[str, bytes]) -> None:
@@ -405,6 +654,21 @@ def check_mod_install_uninstall(base: Path) -> None:
     assert app.load_mod_installations(metadata) == []
 
 
+def check_runtime_cache_cleanup(base: Path) -> None:
+    cache = base / "runtime-cache"
+    current = cache / "bridge-current"
+    stale_one = cache / "bridge-old-one"
+    stale_two = cache / "bridge-old-two"
+    unrelated = cache / "keep-me"
+    for directory in (current, stale_one, stale_two, unrelated):
+        write_bytes(directory / "marker.bin", directory.name.encode("ascii"))
+    app._cleanup_stale_runtime_versions(cache, current, "bridge-")
+    assert current.is_dir()
+    assert unrelated.is_dir()
+    assert not stale_one.exists()
+    assert not stale_two.exists()
+
+
 def main() -> None:
     base = Path(tempfile.mkdtemp(prefix="save-manager-self-check-"))
     try:
@@ -412,9 +676,13 @@ def main() -> None:
         check_black_myth_detection(base)
         check_pbz_rules(base)
         check_pbz_injection_helpers()
+        check_runtime_cache_cleanup(base)
         check_settings_isolation()
         check_trainer_settings()
         check_trainer_patterns()
+        check_trainer_read_cache()
+        check_trainer_pbz_hooks()
+        check_trainer_one_shot_routing()
         check_mod_detection(base)
         check_steam_launch_metadata(base)
         check_mod_install_uninstall(base)

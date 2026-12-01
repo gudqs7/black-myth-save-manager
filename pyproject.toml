@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "black-myth-save-manager"
-version = "1.9.3"
+version = "1.9.7"
 description = "A Windows GUI save, Mod, and trainer manager for Black Myth: Wukong and Phantom Blade Zero."
 readme = "README.md"
 requires-python = ">=3.10"

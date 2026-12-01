@@ -28,7 +28,7 @@ import trainer_core
 
 
 APP_NAME = "黑猴 / 影之刃零存档、Mod 与修改器管理"
-APP_VERSION = "1.9.3"
+APP_VERSION = "1.9.7"
 SETTINGS_VERSION = 4
 DEFAULT_ARCHIVE_ROOT: Path | None = None
 USER_SETTING_SAVE = "UserSettingSaveGame.sav"
@@ -2092,6 +2092,25 @@ def pbz_bridge_source_paths() -> tuple[Path, Path]:
     return bridge, oodle
 
 
+def _cleanup_stale_runtime_versions(base: Path, current: Path, prefix: str) -> None:
+    try:
+        base_resolved = base.resolve()
+        candidates = list(base.iterdir())
+    except OSError:
+        return
+    for candidate in candidates:
+        if candidate.name == current.name or not candidate.name.startswith(prefix):
+            continue
+        try:
+            if candidate.is_symlink() or not candidate.is_dir():
+                continue
+            if candidate.resolve().parent != base_resolved:
+                continue
+            shutil.rmtree(candidate, ignore_errors=True)
+        except OSError:
+            continue
+
+
 def ensure_pbz_bridge_runtime() -> tuple[Path, Path]:
     if os.name != "nt":
         raise RuntimeError("PBZ 内存注入仅支持 Windows。")
@@ -2100,13 +2119,14 @@ def ensure_pbz_bridge_runtime() -> tuple[Path, Path]:
     base = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "BlackMythSaveManager" / "PBZBridge"
     runtime = base / f"bridge-{digest}"
     runtime.mkdir(parents=True, exist_ok=True)
-    bridge_target = runtime / "pbz_bridge.dll"
+    bridge_target = runtime / f"pbz_bridge_{digest}.dll"
     oodle_target = runtime / "oo2core_9_win64.dll"
     for source, target in ((bridge, bridge_target), (oodle, oodle_target)):
         source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
         target_hash = hashlib.sha256(target.read_bytes()).hexdigest() if target.is_file() else ""
         if source_hash != target_hash:
             shutil.copy2(source, target)
+    _cleanup_stale_runtime_versions(base, runtime, "bridge-")
     return bridge_target, oodle_target
 
 
@@ -2130,6 +2150,7 @@ def ensure_speedhack_runtime() -> Path:
     target_hash = hashlib.sha256(target.read_bytes()).hexdigest() if target.is_file() else ""
     if source_hash != target_hash:
         shutil.copy2(source, target)
+    _cleanup_stale_runtime_versions(base, runtime, "speedhack-")
     return target
 
 
@@ -2685,8 +2706,9 @@ class ModManagerPanel(ttk.Frame):
         self.uninstall_button.pack(side="left", padx=(0, 8))
         ttk.Button(toolbar, text="打开 Mod 库", command=self._open_library).pack(side="left", padx=(0, 8))
         ttk.Button(toolbar, text="打开游戏目录", command=self._open_game_directory).pack(side="left", padx=(0, 8))
-        self.launch_button = ttk.Button(toolbar, text="启动游戏", command=self._launch_game)
-        self.launch_button.pack(side="left", padx=(0, 8))
+        ttk.Button(toolbar, text="打开 Mod 备份目录", command=self._open_mod_backup_root).pack(
+            side="left", padx=(0, 8)
+        )
         ttk.Button(toolbar, text="刷新", command=self._refresh).pack(side="left")
 
         paned = ttk.Panedwindow(outer, orient="horizontal")
@@ -3171,12 +3193,12 @@ class ModManagerPanel(ttk.Frame):
             except OSError as error:
                 messagebox.showerror("打开失败", str(error), parent=self)
 
-    def _launch_game(self) -> None:
-        self._remember_game_paths()
-        ok, message = launch_game_from_steam(self.current_game)
-        self.status_var.set(message)
-        if not ok:
-            messagebox.showerror("启动游戏失败", message, parent=self)
+    def _open_mod_backup_root(self) -> None:
+        try:
+            os.startfile(str(_mod_backup_root_dir()))
+        except OSError as error:
+            messagebox.showerror("打开失败", str(error), parent=self)
+
 
 class SaveManagerApp:
     def __init__(self) -> None:
@@ -3343,7 +3365,8 @@ class SaveManagerApp:
         )
         self.game_combo.pack(side="left", padx=(0, 10))
         self.game_combo.bind("<<ComboboxSelected>>", self._on_game_changed)
-        ttk.Button(header_tools, text="打开备份目录", command=self._open_backup_root).pack(side="left")
+        self.launch_button = ttk.Button(header_tools, text="启动游戏", command=self._launch_game)
+        self.launch_button.pack(side="left")
 
         self.notebook = ttk.Notebook(outer)
         self.notebook.grid(row=1, column=0, sticky="nsew")
@@ -3407,7 +3430,10 @@ class SaveManagerApp:
         self.delete_button.pack(side="left", padx=(0, 8))
         self.delete_folder_button = ttk.Button(toolbar, text="删除文件夹", command=self._delete_folder, state="disabled")
         self.delete_folder_button.pack(side="left", padx=(0, 8))
-        ttk.Button(toolbar, text="在资源管理器中打开", command=self._open_selected).pack(side="right")
+        ttk.Button(toolbar, text="打开所在目录", command=self._open_selected).pack(side="right")
+        ttk.Button(toolbar, text="打开备份目录", command=self._open_backup_root).pack(
+            side="right", padx=(0, 8)
+        )
 
         self.paned = ttk.Panedwindow(self.save_tab, orient="horizontal")
         self.paned.grid(row=2, column=0, sticky="nsew")
@@ -4603,6 +4629,12 @@ class SaveManagerApp:
             os.startfile(str(backup_root_dir()))
         except OSError as error:
             messagebox.showerror("打开失败", str(error), parent=self.root)
+
+    def _launch_game(self) -> None:
+        ok, message = launch_game_from_steam(self.current_game)
+        self._set_status(message)
+        if not ok:
+            messagebox.showerror("启动游戏失败", message, parent=self.root)
 
     def _persist_mod_settings(self, mod_settings: dict[str, dict[str, str]]) -> None:
         self.mod_settings = mod_settings

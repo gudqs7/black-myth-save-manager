@@ -63,12 +63,77 @@ DATA_READ_ATTACK = 0x88
 DATA_READ_ATTACK_BASE = 0x8C
 DATA_READ_DMG_ADDITION = 0x90
 DATA_READ_VALID = 0x94
+DATA_READ_SAMPLE_COUNT = 0x98
+DATA_WRITE_REQUEST = 0xA0
+DATA_WRITE_INDEX = 0xA4
+DATA_WRITE_VALUE = 0xA8
+DATA_WRITE_STATUS = 0xAC
+DATA_MONITOR_HP_MODE = 0xB0
+DATA_MONITOR_HP_VALUE = 0xB4
+DATA_MONITOR_HP_ORIGINAL = 0xB8
+DATA_MONITOR_TENACITY_MODE = 0xBC
+DATA_MONITOR_TENACITY_VALUE = 0xC0
+DATA_MONITOR_TENACITY_ORIGINAL = 0xC4
+DATA_MONITOR_ATTACK_MODE = 0xC8
+DATA_MONITOR_ATTACK_VALUE = 0xCC
+DATA_MONITOR_ATTACK_ORIGINAL = 0xD0
+DATA_MONITOR_DMG_MODE = 0xD4
+DATA_MONITOR_DMG_VALUE = 0xD8
+DATA_MONITOR_DMG_ORIGINAL = 0xDC
+DATA_PBZ_PLAYER_LOCATION = 0xE0
+DATA_PBZ_TELEPORT_TICKS = 0xE8
+DATA_PBZ_SAVED_X = 0xF0
+DATA_PBZ_SAVED_Y = 0xF8
+DATA_PBZ_SAVED_Z = 0x100
+DATA_FLAG_MEDICINE = 0x108
+DATA_PBZ_ATTR_SHACHI = 0x110
+DATA_PBZ_ATTR_SHACHI_MAX = 0x114
+DATA_PBZ_ATTR_ULTIMATE = 0x118
+DATA_PBZ_ATTR_ULTIMATE_MAX = 0x11C
+DATA_PBZ_ATTR_SPIRIT_SHADOW = 0x120
+DATA_PBZ_ATTR_SPIRIT_SHADOW_MAX = 0x124
+DATA_PBZ_READ_HEALTH = 0x130
+DATA_PBZ_READ_HEALTH_MAX = 0x134
+DATA_PBZ_READ_SHACHI = 0x138
+DATA_PBZ_READ_SHACHI_MAX = 0x13C
+DATA_PBZ_READ_ULTIMATE = 0x140
+DATA_PBZ_READ_ULTIMATE_MAX = 0x144
+DATA_PBZ_READ_SPIRIT_SHADOW = 0x148
+DATA_PBZ_READ_SPIRIT_SHADOW_MAX = 0x14C
+DATA_PBZ_READ_VALID = 0x150
+DATA_PBZ_LOCATION_OBJECT = 0x158
 
 BMW_ATTR_HP = 151
 BMW_ATTR_ATK_BASE = 103
 BMW_ATTR_ATK = 153
 BMW_ATTR_TENACITY = 164
 BMW_ATTR_DMG_ADDITION = 169
+BMW_MONITOR_SLOTS = {
+    BMW_ATTR_HP: (
+        DATA_MONITOR_HP_MODE,
+        DATA_MONITOR_HP_VALUE,
+        DATA_MONITOR_HP_ORIGINAL,
+        DATA_READ_HP,
+    ),
+    BMW_ATTR_TENACITY: (
+        DATA_MONITOR_TENACITY_MODE,
+        DATA_MONITOR_TENACITY_VALUE,
+        DATA_MONITOR_TENACITY_ORIGINAL,
+        DATA_READ_TENACITY,
+    ),
+    BMW_ATTR_ATK: (
+        DATA_MONITOR_ATTACK_MODE,
+        DATA_MONITOR_ATTACK_VALUE,
+        DATA_MONITOR_ATTACK_ORIGINAL,
+        DATA_READ_ATTACK,
+    ),
+    BMW_ATTR_DMG_ADDITION: (
+        DATA_MONITOR_DMG_MODE,
+        DATA_MONITOR_DMG_VALUE,
+        DATA_MONITOR_DMG_ORIGINAL,
+        DATA_READ_DMG_ADDITION,
+    ),
+}
 BMW_ATTR_ARRAY_BASE = 0x20
 BMW_ATTR_HP_OFFSET = BMW_ATTR_ARRAY_BASE + BMW_ATTR_HP * 4
 BMW_ATTR_ATK_OFFSET = BMW_ATTR_ARRAY_BASE + BMW_ATTR_ATK * 4
@@ -156,6 +221,27 @@ PBZ_FEATURES = (
         minimum=0.1,
         maximum=100.0,
         increment=0.1,
+    ),
+    FeatureSpec(
+        "medicine_no_decrease",
+        "药品不减",
+        "Ctrl+数字键 5",
+        "toggle",
+        "使用药品时不扣除数量",
+    ),
+    FeatureSpec(
+        "save_position",
+        "保存当前位置",
+        "Alt+数字键 /",
+        "one_shot",
+        "保存一个当前位置快照",
+    ),
+    FeatureSpec(
+        "return_position",
+        "回到保存位置",
+        "Alt+数字键 *",
+        "one_shot",
+        "回到保存的位置",
     ),
     FeatureSpec(
         "unlock_nightmare",
@@ -269,6 +355,30 @@ _VK_NAMES = {
     "delete": 0x2E,
     "del": 0x2E,
 }
+_VK_SYMBOL_NAMES = {
+    "backslash": 0xDC,
+    "\\": 0xDC,
+    "slash": 0xBF,
+    "/": 0xBF,
+    "minus": 0xBD,
+    "-": 0xBD,
+    "equal": 0xBB,
+    "=": 0xBB,
+    "period": 0xBE,
+    ".": 0xBE,
+    "comma": 0xBC,
+    ",": 0xBC,
+    "semicolon": 0xBA,
+    ";": 0xBA,
+    "apostrophe": 0xDE,
+    "'": 0xDE,
+    "grave": 0xC0,
+    "`": 0xC0,
+    "bracketleft": 0xDB,
+    "[": 0xDB,
+    "bracketright": 0xDD,
+    "]": 0xDD,
+}
 
 
 def parse_hotkey(text: str, allow_empty: bool = False) -> Hotkey | None:
@@ -338,6 +448,8 @@ def parse_hotkey(text: str, allow_empty: bool = False) -> Hotkey | None:
         virtual_key = ord(token.upper())
     elif token in _VK_NAMES:
         virtual_key = _VK_NAMES[token]
+    elif token in _VK_SYMBOL_NAMES:
+        virtual_key = _VK_SYMBOL_NAMES[token]
     else:
         raise ValueError(f"无法识别主按键：{key_token}")
 
@@ -358,6 +470,40 @@ _TK_KEY_NAMES = {
     "Right": "Right",
     "Up": "Up",
     "Down": "Down",
+    "Tab": "Tab",
+    "KP_Enter": "Enter",
+    "backslash": "\\",
+    "slash": "/",
+    "minus": "-",
+    "equal": "=",
+    "plus": "=",
+    "period": ".",
+    "comma": ",",
+    "semicolon": ";",
+    "apostrophe": "'",
+    "grave": "`",
+    "bracketleft": "[",
+    "bracketright": "]",
+    "exclam": "1",
+    "at": "2",
+    "numbersign": "3",
+    "dollar": "4",
+    "percent": "5",
+    "asciicircum": "6",
+    "ampersand": "7",
+    "asterisk": "8",
+    "parenleft": "9",
+    "parenright": "0",
+    "underscore": "-",
+    "braceleft": "[",
+    "braceright": "]",
+    "bar": "\\",
+    "colon": ";",
+    "quotedbl": "'",
+    "less": ",",
+    "greater": ".",
+    "question": "/",
+    "asciitilde": "`",
 }
 
 
@@ -481,6 +627,7 @@ class ToggleSwitch(tk.Canvas):
         self._px = px
         self._command = command
         self._enabled = False
+        self._available = True
         self._width = px(52)
         self._height = px(28)
         style = ttk.Style(parent)
@@ -501,8 +648,18 @@ class ToggleSwitch(tk.Canvas):
         self._draw()
 
     def _activate(self) -> None:
+        if not self._available:
+            return
         self.focus_set()
         self._command()
+
+    def set_available(self, available: bool) -> None:
+        available = bool(available)
+        if available == self._available:
+            return
+        self._available = available
+        self.configure(cursor="hand2" if available else "", takefocus=1 if available else 0)
+        self._draw()
 
     def set_state(self, enabled: bool) -> None:
         enabled = bool(enabled)
@@ -516,14 +673,20 @@ class ToggleSwitch(tk.Canvas):
         width = self._width
         height = self._height
         radius = height / 2
-        track = "#5cab77" if self._enabled else "#b9c0c7"
+        if not self._available:
+            track = "#d8dde2"
+        else:
+            track = "#5cab77" if self._enabled else "#b9c0c7"
         knob_size = height - self._px(4)
         knob_y = self._px(2)
         knob_x = width - knob_size - self._px(2) if self._enabled else self._px(2)
         self.create_oval(0, 0, height, height, fill=track, outline="")
         self.create_oval(width - height, 0, width, height, fill=track, outline="")
         self.create_rectangle(radius, 0, width - radius, height, fill=track, outline="")
-        shadow = "#d4d9dd" if not self._enabled else "#4b9867"
+        if not self._available:
+            shadow = "#e7eaed"
+        else:
+            shadow = "#d4d9dd" if not self._enabled else "#4b9867"
         self.create_oval(
             knob_x + self._px(1),
             knob_y + self._px(1),
@@ -1058,6 +1221,11 @@ BMW_PATTERNS = {
         "8D 44 88 20 F3 0F 10 00 48 8D 65 00 5D C3 E8 EA FC 44 00 "
         "EB D2 BA 2B 00 00 00"
     ),
+    "set_player_attribute": (
+        "55 48 8B EC 48 83 EC 70 48 89 75 F0 48 89 7D F8 48 89 4D "
+        "E0 48 8B F2 F3 0F 11 55 D8 48 8B C1 48 8B 40 30 48 89 45 "
+        "B8 48 8B 45 E0 48 8B 08 E8 15 98 18 01"
+    ),
 }
 
 PBZ_PATTERNS = {
@@ -1068,6 +1236,10 @@ PBZ_PATTERNS = {
     "god_mode": "74 * 48 8B BA * * 00 00 * 85 * 74 * B2 01 * 8B * E8",
     "attributes": "48 63 * * 48 03 CF 74 * F3 0F 10 41 0C * 8B * 24",
     "damage": "F3 0F 10 5C C8 38 * * * * * * * 74 * * * * 48 8B CF E8",
+    "location": (
+        "4C 03 * * 89 * * * 8B * * * 00 00 * 85 * 74 * "
+        "0F 10 80 * * 00 00 0F"
+    ),
 }
 
 
@@ -1239,14 +1411,17 @@ class TrainerSession:
         self.cave_allocator: CodeCaveAllocator | None = None
         self.patches: list[tuple[int, bytes]] = []
         self.cave_writes: list[tuple[int, bytes]] = []
+        self.runtime_allocations: list[int] = []
         self.installed_hooks: set[str] = set()
         self.matches: dict[str, PatternMatch] = {}
-        self._edit_attack_original: float | None = None
+        self.pbz_medicine_rva: int | None = None
+        self.pbz_value_error: str | None = None
+        self._saved_pbz_position: tuple[float, float, float] | None = None
 
     def close(self) -> None:
-        if self._edit_attack_original is not None:
+        if process_alive(self.module.pid):
             try:
-                self.restore_edit_attack()
+                self.restore_all_bmw_monitors()
             except Exception:
                 pass
         if self.speedhack_active:
@@ -1254,18 +1429,30 @@ class TrainerSession:
                 self.set_game_speed(1.0)
             except Exception:
                 pass
-        handles = _suspend_process_threads(self.module.pid)
-        try:
-            for address, original in reversed(self.patches):
-                try:
-                    self.memory.patch(address, original)
-                except Exception:
-                    pass
-        finally:
+        if process_alive(self.module.pid):
+            handles = _suspend_process_threads(self.module.pid)
+            try:
+                for address, original in reversed(self.patches):
+                    try:
+                        self.memory.patch(address, original)
+                    except Exception:
+                        pass
+            finally:
+                self.patches.clear()
+                _resume_process_threads(handles)
+
+            # Target entry patches are gone at this point, so no new thread can
+            # enter the stubs. Keep the stub pages and data alive because a game
+            # thread can still be in flight inside one of them. Reusing those
+            # bytes immediately can produce an illegal-instruction crash.
+            self.cave_writes.clear()
+            self.runtime_allocations.clear()
+            self.data_address = None
+        else:
             self.patches.clear()
             self.cave_writes.clear()
-            _resume_process_threads(handles)
-        self.memory.free(self.data_address)
+            self.runtime_allocations.clear()
+            self.data_address = None
         self.memory.close()
 
     def install_hook(
@@ -1281,20 +1468,44 @@ class TrainerSession:
         original = self.memory.read(target, hook_length)
         if self.cave_allocator is None:
             raise RuntimeError("修改器代码洞穴尚未初始化")
-        while True:
-            stub_address, cave_end = self.cave_allocator.candidate()
+
+        def build(stub_address: int) -> bytes:
             code = b""
             code += _assemble(pre, stub_address)
             code += original
             code += _assemble(post, stub_address + len(code))
             code += _jmp_rel32(stub_address + len(code), target + hook_length)
-            if stub_address + len(code) <= cave_end:
+            return code
+
+        stub_address: int | None = None
+        code = b""
+        while True:
+            try:
+                candidate, cave_end = self.cave_allocator.candidate()
+            except (RuntimeError, IndexError):
                 break
-            self.cave_allocator.advance()
-        cave_original = self.memory.read(stub_address, len(code))
+            candidate_code = build(candidate)
+            if candidate + len(candidate_code) <= cave_end:
+                stub_address = candidate
+                code = candidate_code
+                break
+            try:
+                self.cave_allocator.advance()
+            except RuntimeError:
+                break
+
+        if stub_address is None:
+            stub_address = self.memory.alloc_near([target], 0x1000, executable=True)
+            code = build(stub_address)
+            if len(code) > 0x1000:
+                raise RuntimeError(f"{name} Hook 代码过大")
+            self.runtime_allocations.append(stub_address)
+        else:
+            cave_original = self.memory.read(stub_address, len(code))
+            self.cave_writes.append((stub_address, cave_original))
+            self.cave_allocator.commit(len(code))
+
         self.memory.patch(stub_address, code)
-        self.cave_allocator.commit(len(code))
-        self.cave_writes.append((stub_address, cave_original))
         patch = _jmp_rel32(target, stub_address) + b"\x90" * (hook_length - 5)
         self.memory.patch(target, patch)
         self.patches.append((target, original))
@@ -1347,11 +1558,52 @@ class TrainerSession:
                 "infinite_health": {"player_pawn", "attributes"},
                 "super_damage": {"player_pawn", "damage"},
                 "damage_multiplier": {"player_pawn", "damage"},
+                "save_position": {"player_pawn", "location"},
+                "return_position": {"player_pawn", "location"},
                 "game_speed": set(),
             }
+            if feature_key == "medicine_no_decrease":
+                self.ensure_pbz_medicine_hook()
+                return
             if feature_key in {"infinite_health", "super_damage", "damage_multiplier"}:
                 self.ensure_pbz_trainer_indices()
         self.ensure_hooks(mapping.get(feature_key, set()))
+
+    def ensure_pbz_medicine_hook(self) -> None:
+        if "medicine" in self.installed_hooks:
+            return
+        if self.pbz_medicine_rva is None:
+            if not self.bridge_path or not self.bridge_path.is_file():
+                raise RuntimeError("缺少 PBZ 桥接组件，无法定位药品消耗函数")
+            result = inject_and_call_export(
+                self.module.pid,
+                self.bridge_path,
+                "PBZ_QueryTrainerValueW",
+                "funcrva:PBZBackPackSubsystem|UseMedicine",
+                timeout_ms=15000,
+            )
+            if result in {0, 0xFFFFFFFF}:
+                raise RuntimeError("无法定位影之刃药品消耗函数")
+            self.pbz_medicine_rva = self._resolve_pbz_medicine_native_rva(int(result))
+        self.ensure_hooks({"medicine"})
+
+    def _resolve_pbz_medicine_native_rva(self, wrapper_rva: int) -> int:
+        wrapper_address = self.module.base + wrapper_rva
+        code = self.memory.read(wrapper_address, 0xE0)
+        candidates: list[int] = []
+        for index in range(0, len(code) - 5):
+            if code[index] != 0xE8:
+                continue
+            displacement = struct.unpack_from("<i", code, index + 1)[0]
+            target = wrapper_address + index + 5 + displacement
+            if self.module.base <= target < self.module.base + self.module.size:
+                if target != wrapper_address:
+                    candidates.append(target - self.module.base)
+        for candidate in reversed(candidates):
+            prologue = self.memory.read(self.module.base + candidate, 5)
+            if prologue[:1] in {b"\x40", b"\x48", b"\x4c", b"\x53", b"\x55", b"\x56", b"\x57"}:
+                return candidate
+        raise RuntimeError("药品消耗函数入口解析失败")
 
     def ensure_pbz_trainer_indices(self) -> None:
         if self.game_key != PBZ_GAME_KEY:
@@ -1384,6 +1636,23 @@ class TrainerSession:
         self.memory.write_u32(self.data_address + DATA_PBZ_FNAME_HEALTH, health_fname)
         self.memory.write_u32(self.data_address + DATA_PBZ_FNAME_SHACHI, shachi_fname)
 
+        def optional_offset(name: str) -> int:
+            try:
+                return query(f"prop:BasicAttributeSet|{name}")
+            except Exception:
+                return 0
+
+        optional_offsets = {
+            DATA_PBZ_ATTR_SHACHI: optional_offset("Shachi"),
+            DATA_PBZ_ATTR_SHACHI_MAX: optional_offset("Shachi_Max"),
+            DATA_PBZ_ATTR_ULTIMATE: optional_offset("UltimateCharge"),
+            DATA_PBZ_ATTR_ULTIMATE_MAX: optional_offset("UltimateCharge_Max"),
+            DATA_PBZ_ATTR_SPIRIT_SHADOW: optional_offset("SpiritShadow"),
+            DATA_PBZ_ATTR_SPIRIT_SHADOW_MAX: optional_offset("SpiritShadow_Max"),
+        }
+        for offset, value in optional_offsets.items():
+            self.memory.write_u32(self.data_address + offset, value)
+
     def set_game_speed(self, value: float) -> None:
         if not self.speedhack_path or not self.speedhack_path.is_file():
             raise RuntimeError("缺少游戏速度组件 TrSpeedHack_x64.dll")
@@ -1411,6 +1680,40 @@ class TrainerSession:
         self, matches: dict[str, PatternMatch], only_hooks: set[str] | None = None
     ) -> None:
         data = self.data_address
+        set_float_address = self.module.base + matches["set_player_attribute"].rva
+        monitor_blocks: list[str] = []
+        for attr_id, (mode_off, value_off, original_off, cached_off) in BMW_MONITOR_SLOTS.items():
+            label = f"bmw_monitor_{attr_id}"
+            monitor_blocks.append(
+                f"""
+            cmp dword ptr [{self._data(data, mode_off)}], 0
+            je {label}_done
+            cmp dword ptr [{self._data(data, mode_off)}], 3
+            jne {label}_compare
+            movss xmm0, dword ptr [{self._data(data, cached_off)}]
+            movss dword ptr [{self._data(data, original_off)}], xmm0
+            mov dword ptr [{self._data(data, mode_off)}], 1
+        {label}_compare:
+            movss xmm0, dword ptr [{self._data(data, cached_off)}]
+            ucomiss xmm0, dword ptr [{self._data(data, value_off)}]
+            je {label}_equal
+            mov rax, qword ptr [rsi + 0xA0]
+            mov rax, qword ptr [rax + 0x20]
+            mov rcx, rax
+            mov edx, {attr_id}
+            movss xmm2, dword ptr [{self._data(data, value_off)}]
+            mov rax, {set_float_address}
+            call rax
+            movss xmm0, dword ptr [{self._data(data, value_off)}]
+            movss dword ptr [{self._data(data, cached_off)}], xmm0
+        {label}_equal:
+            cmp dword ptr [{self._data(data, mode_off)}], 2
+            jne {label}_done
+            mov dword ptr [{self._data(data, mode_off)}], 0
+        {label}_done:
+        """
+            )
+        monitor_code = "".join(monitor_blocks)
         get_pe_pre = f"""
             push rax
             push rbx
@@ -1420,13 +1723,116 @@ class TrainerSession:
             mov dword ptr [rbx + {DATA_PLAYER_STAT_ENUM}], eax
             mov rax, qword ptr [rsi + 0x10]
             mov qword ptr [rbx + {DATA_PLAYER}], rax
+            mov rax, qword ptr [rsi + 0xA0]
+            mov qword ptr [rbx + {DATA_PLAYER_ATTRIBUTES}], rax
             pop rbx
             pop rax
         """
         get_pe_post = f"""
             push rax
-            mov rax, {self._data(data, 0)}
-            mov dword ptr [rax + {DATA_IS_PLAYER_STAT}], 0
+            push rdx
+            mov rdx, {self._data(data, 0)}
+            mov dword ptr [rdx + {DATA_IS_PLAYER_STAT}], 0
+            inc dword ptr [rdx + {DATA_READ_SAMPLE_COUNT}]
+            cmp dword ptr [rdx + {DATA_READ_SAMPLE_COUNT}], 30
+            jb bmw_read_done
+            mov dword ptr [rdx + {DATA_READ_SAMPLE_COUNT}], 0
+
+            pushfq
+            push rax
+            push rcx
+            push r8
+            push r9
+            push r10
+            push r11
+            push rbx
+            sub rsp, 0x20
+            movups xmmword ptr [rsp], xmm0
+
+            mov rax, qword ptr [rsi + 0xA0]
+            mov rcx, rax
+            mov rax, qword ptr [rax]
+            mov edx, {BMW_ATTR_HP}
+            call qword ptr [rax - 0x40]
+            mov rbx, {self._data(data, 0)}
+            movss dword ptr [rbx + {DATA_READ_HP}], xmm0
+
+            mov rax, qword ptr [rsi + 0xA0]
+            mov rcx, rax
+            mov rax, qword ptr [rax]
+            mov edx, {BMW_ATTR_TENACITY}
+            call qword ptr [rax - 0x40]
+            mov rbx, {self._data(data, 0)}
+            movss dword ptr [rbx + {DATA_READ_TENACITY}], xmm0
+
+            mov rax, qword ptr [rsi + 0xA0]
+            mov rcx, rax
+            mov rax, qword ptr [rax]
+            mov edx, {BMW_ATTR_ATK}
+            call qword ptr [rax - 0x40]
+            mov rbx, {self._data(data, 0)}
+            movss dword ptr [rbx + {DATA_READ_ATTACK}], xmm0
+
+            mov rax, qword ptr [rsi + 0xA0]
+            mov rcx, rax
+            mov rax, qword ptr [rax]
+            mov edx, {BMW_ATTR_DMG_ADDITION}
+            call qword ptr [rax - 0x40]
+            mov rbx, {self._data(data, 0)}
+            movss dword ptr [rbx + {DATA_READ_DMG_ADDITION}], xmm0
+
+{monitor_code}
+            mov dword ptr [rbx + {DATA_READ_VALID}], 1
+
+            movups xmm0, xmmword ptr [rsp]
+            add rsp, 0x20
+            pop rbx
+            pop r11
+            pop r10
+            pop r9
+            pop r8
+            pop rcx
+            pop rax
+            popfq
+        bmw_read_done:
+            cmp dword ptr [{self._data(data, DATA_WRITE_REQUEST)}], 1
+            jne bmw_write_done
+            mov dword ptr [{self._data(data, DATA_WRITE_REQUEST)}], 0
+
+            pushfq
+            push rax
+            push rcx
+            push rdx
+            push r8
+            push r9
+            push r10
+            push r11
+            sub rsp, 0x20
+            movups xmmword ptr [rsp], xmm0
+            movups xmmword ptr [rsp + 0x10], xmm2
+
+            mov rax, qword ptr [rsi + 0xA0]
+            mov rax, qword ptr [rax + 0x20]
+            mov rcx, rax
+            mov edx, dword ptr [{self._data(data, DATA_WRITE_INDEX)}]
+            movss xmm2, dword ptr [{self._data(data, DATA_WRITE_VALUE)}]
+            mov rax, {set_float_address}
+            call rax
+            mov dword ptr [{self._data(data, DATA_WRITE_STATUS)}], 1
+
+            movups xmm0, xmmword ptr [rsp]
+            movups xmm2, xmmword ptr [rsp + 0x10]
+            add rsp, 0x20
+            pop r11
+            pop r10
+            pop r9
+            pop r8
+            pop rdx
+            pop rcx
+            pop rax
+            popfq
+        bmw_write_done:
+            pop rdx
             pop rax
         """
         get_float_pre = f"""
@@ -1525,6 +1931,96 @@ class TrainerSession:
         self, matches: dict[str, PatternMatch], only_hooks: set[str] | None = None
     ) -> None:
         data = self.data_address
+        medicine_pre = f"""
+            mov r11, {self._data(data, 0)}
+            cmp dword ptr [r11 + {DATA_FLAG_MEDICINE}], 1
+            jne pbz_medicine_skip
+            xor r8d, r8d
+        pbz_medicine_skip:
+        """
+        location_pre = ""
+        if "location" in matches:
+            location_disp = struct.unpack(
+                "<i",
+                self.memory.read(self.module.base + matches["location"].rva + 0x16, 4),
+            )[0]
+            location_pre = f"""
+            push rax
+            push rbx
+            push rdx
+            mov rbx, {self._data(data, 0)}
+            mov rdx, qword ptr [rbx + {DATA_PLAYER}]
+            test rdx, rdx
+            je pbz_location_done
+            cmp qword ptr [rax + 0x20], rdx
+            jne pbz_location_done
+            mov qword ptr [rbx + {DATA_PBZ_LOCATION_OBJECT}], rax
+            lea rdx, [rax + {location_disp}]
+            mov qword ptr [rbx + {DATA_PBZ_PLAYER_LOCATION}], rdx
+            cmp dword ptr [rbx + {DATA_PBZ_TELEPORT_TICKS}], 0
+            jle pbz_location_done
+            movsd xmm0, qword ptr [rbx + {DATA_PBZ_SAVED_X}]
+            movsd qword ptr [rdx], xmm0
+            movsd xmm0, qword ptr [rbx + {DATA_PBZ_SAVED_Y}]
+            movsd qword ptr [rdx + 8], xmm0
+            movsd xmm0, qword ptr [rbx + {DATA_PBZ_SAVED_Z}]
+            movsd qword ptr [rdx + 0x10], xmm0
+            dec dword ptr [rbx + {DATA_PBZ_TELEPORT_TICKS}]
+        pbz_location_done:
+            pop rdx
+            pop rbx
+            pop rax
+        """
+        attribute_read_blocks: list[str] = []
+        for field_offset, read_offset, value_offset, label in (
+            (
+                DATA_PBZ_ATTR_SHACHI,
+                DATA_PBZ_READ_SHACHI,
+                0x08,
+                "pbz_read_shachi",
+            ),
+            (
+                DATA_PBZ_ATTR_SHACHI_MAX,
+                DATA_PBZ_READ_SHACHI_MAX,
+                0x0C,
+                "pbz_read_shachi_max",
+            ),
+            (
+                DATA_PBZ_ATTR_ULTIMATE,
+                DATA_PBZ_READ_ULTIMATE,
+                0x08,
+                "pbz_read_ultimate",
+            ),
+            (
+                DATA_PBZ_ATTR_ULTIMATE_MAX,
+                DATA_PBZ_READ_ULTIMATE_MAX,
+                0x0C,
+                "pbz_read_ultimate_max",
+            ),
+            (
+                DATA_PBZ_ATTR_SPIRIT_SHADOW,
+                DATA_PBZ_READ_SPIRIT_SHADOW,
+                0x08,
+                "pbz_read_spirit",
+            ),
+            (
+                DATA_PBZ_ATTR_SPIRIT_SHADOW_MAX,
+                DATA_PBZ_READ_SPIRIT_SHADOW_MAX,
+                0x0C,
+                "pbz_read_spirit_max",
+            ),
+        ):
+            attribute_read_blocks.append(
+                f"""
+            cmp dword ptr [rax + {field_offset}], 0
+            je {label}
+            mov edx, dword ptr [rax + {field_offset}]
+            movss xmm1, dword ptr [rdi + rdx + {value_offset}]
+            movss dword ptr [rax + {read_offset}], xmm1
+        {label}:
+        """
+            )
+        attribute_read_code = "".join(attribute_read_blocks)
         player_post = f"""
             push rax
             mov rax, {self._data(data, 0)}
@@ -1553,6 +2049,14 @@ class TrainerSession:
             mov rax, {self._data(data, 0)}
             cmp dword ptr [rax + {DATA_PBZ_FNAME_BASIC_ATTRIBUTE_SET}], edx
             jne attributes_done
+            mov edx, dword ptr [rax + {DATA_PBZ_ATTR_HEALTH_MAX}]
+            movss xmm1, dword ptr [rdi + rdx + 0x0C]
+            movss dword ptr [rax + {DATA_PBZ_READ_HEALTH_MAX}], xmm1
+            mov edx, dword ptr [rax + {DATA_PBZ_ATTR_HEALTH}]
+            movss xmm1, dword ptr [rdi + rdx + 0x08]
+            movss dword ptr [rax + {DATA_PBZ_READ_HEALTH}], xmm1
+{attribute_read_code}
+            mov dword ptr [rax + {DATA_PBZ_READ_VALID}], 1
             cmp dword ptr [rax + {DATA_FLAG_PRIMARY}], 1
             jne attributes_done
             mov edx, dword ptr [rax + {DATA_PBZ_ATTR_HEALTH_MAX}]
@@ -1644,6 +2148,29 @@ class TrainerSession:
                 6,
                 pre=damage_pre,
             )
+        if only_hooks is None or "location" in only_hooks:
+            if "location" not in matches:
+                raise RuntimeError("未找到影之刃玩家位置特征码")
+            self.install_hook(
+                "location",
+                self.module.base + matches["location"].rva + 0x13,
+                7,
+                pre=location_pre,
+            )
+        if only_hooks is None or "medicine" in only_hooks:
+            if self.pbz_medicine_rva is None:
+                raise RuntimeError("药品消耗函数地址尚未解析")
+            medicine_target = self.module.base + self.pbz_medicine_rva
+            original = self.memory.read(medicine_target, 5)
+            if original[:1] != b"\x48":
+                raise RuntimeError("药品消耗函数特征已变化，停止 Hook")
+            self.install_hook(
+                "medicine",
+                medicine_target,
+                5,
+                pre=medicine_pre,
+            )
+
     def set_flag(self, offset: int, enabled: bool) -> None:
         if self.data_address is None:
             raise RuntimeError("修改器尚未连接")
@@ -1659,47 +2186,211 @@ class TrainerSession:
             raise RuntimeError("修改器尚未连接")
         self.memory.write_u32(self.data_address + offset, value)
 
-    def player_attributes_address(self) -> int | None:
-        if self.data_address is None:
+    def pbz_player_location_pointer(self) -> int | None:
+        if self.game_key != PBZ_GAME_KEY or self.data_address is None:
             return None
-        raw = self.memory.read(self.data_address + DATA_PLAYER_ATTRIBUTES, 8)
-        address = struct.unpack("<Q", raw)[0]
+        address = struct.unpack(
+            "<Q", self.memory.read(self.data_address + DATA_PBZ_PLAYER_LOCATION, 8)
+        )[0]
         return int(address) or None
 
+    def wait_pbz_player_location_pointer(self, timeout: float = 3.0) -> int | None:
+        deadline = time.monotonic() + timeout
+        while True:
+            pointer = self.pbz_player_location_pointer()
+            if pointer is not None:
+                return pointer
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(0.05)
+
+    def save_pbz_position(self) -> None:
+        pointer = self.wait_pbz_player_location_pointer()
+        if pointer is None:
+            raise RuntimeError("尚未定位玩家位置，请先进入可操作角色。")
+        values = struct.unpack("<ddd", self.memory.read(pointer, 24))
+        if not all(math.isfinite(value) for value in values):
+            raise RuntimeError("玩家位置无效，暂时无法保存。")
+        if self.data_address is None:
+            raise RuntimeError("修改器尚未连接")
+        self.memory.write(self.data_address + DATA_PBZ_SAVED_X, struct.pack("<ddd", *values))
+        self.memory.write_u32(self.data_address + DATA_PBZ_TELEPORT_TICKS, 0)
+        self._saved_pbz_position = values
+
+    def return_pbz_position(self) -> None:
+        if self._saved_pbz_position is None:
+            raise RuntimeError("还没有保存位置。")
+        pointer = self.wait_pbz_player_location_pointer()
+        if pointer is None:
+            raise RuntimeError("尚未定位玩家位置，请先进入可操作角色。")
+        if self.data_address is None:
+            raise RuntimeError("修改器尚未连接")
+        packed = struct.pack("<ddd", *self._saved_pbz_position)
+        for _ in range(30):
+            self.memory.write(pointer, packed)
+            time.sleep(0.02)
+        self.memory.write(self.data_address + DATA_PBZ_SAVED_X, packed)
+        self.memory.write_u32(self.data_address + DATA_PBZ_TELEPORT_TICKS, 60)
+
     def read_player_attribute(self, attr_id: int) -> float | None:
-        attributes = self.player_attributes_address()
-        if attributes is None:
+        offsets = {
+            BMW_ATTR_HP: DATA_READ_HP,
+            BMW_ATTR_ATK: DATA_READ_ATTACK,
+            BMW_ATTR_TENACITY: DATA_READ_TENACITY,
+            BMW_ATTR_DMG_ADDITION: DATA_READ_DMG_ADDITION,
+        }
+        offset = offsets.get(int(attr_id))
+        if offset is None or self.data_address is None:
             return None
-        offset = BMW_ATTR_ARRAY_BASE + int(attr_id) * 4
-        raw = self.memory.read(attributes + offset, 4)
-        return float(struct.unpack("<f", raw)[0])
+        try:
+            if struct.unpack(
+                "<I", self.memory.read(self.data_address + DATA_READ_VALID, 4)
+            )[0] != 1:
+                return None
+            value = struct.unpack(
+                "<f", self.memory.read(self.data_address + offset, 4)
+            )[0]
+            return value if math.isfinite(value) else None
+        except (OSError, RuntimeError, struct.error):
+            return None
+
+    def set_bmw_monitor(
+        self, attr_id: int, mode: int, desired: float | None = None
+    ) -> None:
+        if self.data_address is None:
+            raise RuntimeError("修改器尚未连接")
+        slots = BMW_MONITOR_SLOTS.get(int(attr_id))
+        if slots is None:
+            raise RuntimeError(f"不支持的监控属性：{attr_id}")
+        mode_off, value_off, _original_off, _cached_off = slots
+        if desired is not None:
+            number = float(desired)
+            if not math.isfinite(number):
+                raise RuntimeError("属性值必须是有限数字。")
+            self.memory.write_float(self.data_address + value_off, number)
+        self.memory.write_u32(self.data_address + mode_off, int(mode) & 0xFF)
+
+    def bmw_monitor_mode(self, attr_id: int) -> int:
+        if self.data_address is None:
+            return 0
+        slots = BMW_MONITOR_SLOTS.get(int(attr_id))
+        if slots is None:
+            return 0
+        return struct.unpack(
+            "<I", self.memory.read(self.data_address + slots[0], 4)
+        )[0]
+
+    def bmw_monitor_original(self, attr_id: int) -> float | None:
+        if self.data_address is None:
+            return None
+        slots = BMW_MONITOR_SLOTS.get(int(attr_id))
+        if slots is None:
+            return None
+        value = struct.unpack(
+            "<f", self.memory.read(self.data_address + slots[2], 4)
+        )[0]
+        return value if math.isfinite(value) else None
+
+    def enforce_bmw_monitor(self, attr_id: int, desired: float) -> None:
+        mode = self.bmw_monitor_mode(attr_id)
+        if mode == 1:
+            self.set_bmw_monitor(attr_id, 1, desired)
+        else:
+            self.set_bmw_monitor(attr_id, 3, desired)
+
+    def restore_bmw_monitor(self, attr_id: int) -> None:
+        mode = self.bmw_monitor_mode(attr_id)
+        if mode in {0, 2}:
+            return
+        if mode == 3:
+            self.set_bmw_monitor(attr_id, 0)
+            return
+        original = self.bmw_monitor_original(attr_id)
+        if original is None:
+            self.set_bmw_monitor(attr_id, 0)
+            return
+        self.set_bmw_monitor(attr_id, 2, original)
+
+    def restore_all_bmw_monitors(self) -> None:
+        if self.game_key != BMW_GAME_KEY or self.data_address is None:
+            return
+        for attr_id in BMW_MONITOR_SLOTS:
+            self.restore_bmw_monitor(attr_id)
+        deadline = time.monotonic() + 1.5
+        while time.monotonic() < deadline:
+            if all(self.bmw_monitor_mode(attr_id) == 0 for attr_id in BMW_MONITOR_SLOTS):
+                return
+            time.sleep(0.02)
 
     def write_player_attribute(self, attr_id: int, value: float) -> None:
-        attributes = self.player_attributes_address()
-        if attributes is None:
-            raise RuntimeError("尚未找到玩家属性地址，请进入游戏后再试。")
-        offset = BMW_ATTR_ARRAY_BASE + int(attr_id) * 4
-        self.memory.write_float(attributes + offset, float(value))
+        if self.game_key != BMW_GAME_KEY or self.data_address is None:
+            raise RuntimeError("属性写入仅在黑神话游戏内可用。")
+        if int(attr_id) not in {
+            BMW_ATTR_HP,
+            BMW_ATTR_ATK,
+            BMW_ATTR_TENACITY,
+            BMW_ATTR_DMG_ADDITION,
+        }:
+            raise RuntimeError(f"不支持的属性编号：{attr_id}")
+        number = float(value)
+        if not math.isfinite(number):
+            raise RuntimeError("属性值必须是有限数字。")
+
+        self.memory.write_u32(self.data_address + DATA_WRITE_INDEX, int(attr_id))
+        self.memory.write_float(self.data_address + DATA_WRITE_VALUE, number)
+        self.memory.write_u32(self.data_address + DATA_WRITE_STATUS, 0)
+        self.memory.write_u32(self.data_address + DATA_WRITE_REQUEST, 1)
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            request = struct.unpack(
+                "<I", self.memory.read(self.data_address + DATA_WRITE_REQUEST, 4)
+            )[0]
+            status = struct.unpack(
+                "<I", self.memory.read(self.data_address + DATA_WRITE_STATUS, 4)
+            )[0]
+            if request == 0 and status == 1:
+                return
+            time.sleep(0.02)
+        self.memory.write_u32(DATA_WRITE_REQUEST, 0)
+        raise RuntimeError("属性写入超时，请进入游戏场景后再试。")
+
+    def set_bmw_toggle(self, feature_key: str, enabled: bool) -> None:
+        specs = {
+            "infinite_health": (BMW_ATTR_HP, 999999.0),
+            "max_poise": (BMW_ATTR_TENACITY, 9999900.0),
+            "super_damage": (BMW_ATTR_DMG_ADDITION, 9999900.0),
+        }
+        spec = specs.get(feature_key)
+        if spec is None:
+            raise RuntimeError(f"未知黑神话属性开关：{feature_key}")
+        attr_id, active_value = spec
+        if enabled:
+            self.enforce_bmw_monitor(attr_id, active_value)
+        else:
+            self.restore_bmw_monitor(attr_id)
+
+    def restore_bmw_toggle(self, feature_key: str) -> None:
+        attr_ids = {
+            "infinite_health": BMW_ATTR_HP,
+            "max_poise": BMW_ATTR_TENACITY,
+            "super_damage": BMW_ATTR_DMG_ADDITION,
+        }
+        attr_id = attr_ids.get(feature_key)
+        if attr_id is not None:
+            self.restore_bmw_monitor(attr_id)
 
     def enable_edit_attack(self, value: float) -> None:
-        if self._edit_attack_original is None:
-            original = self.read_player_attribute(BMW_ATTR_ATK)
-            if original is None:
-                raise RuntimeError("尚未读到玩家攻击力，请进入游戏后再试。")
-            self._edit_attack_original = original
-        target = float(value)
-        self.set_float(DATA_FLAG_EDIT_ATTACK, target)
-        self.write_player_attribute(BMW_ATTR_ATK, target)
+        self.enforce_bmw_monitor(BMW_ATTR_ATK, float(value))
 
     def restore_edit_attack(self) -> None:
-        self.set_flag(DATA_FLAG_EDIT_ATTACK, False)
-        if self._edit_attack_original is None:
-            return
-        self.write_player_attribute(BMW_ATTR_ATK, self._edit_attack_original)
-        self._edit_attack_original = None
+        self.restore_bmw_monitor(BMW_ATTR_ATK)
 
-    def read_display_values(self) -> dict[str, float]:
-        if self.game_key != BMW_GAME_KEY or self.data_address is None:
+    def read_display_values(self) -> dict[str, float | str]:
+        if self.data_address is None:
+            return {}
+        if self.game_key == PBZ_GAME_KEY:
+            return self._read_pbz_display_values()
+        if self.game_key != BMW_GAME_KEY:
             return {}
         try:
             if struct.unpack(
@@ -1707,18 +2398,79 @@ class TrainerSession:
             )[0] != 1:
                 return {}
             values: dict[str, float] = {}
-            for key, attr_id in (
-                ("infinite_health", BMW_ATTR_HP),
-                ("max_poise", BMW_ATTR_TENACITY),
-                ("super_damage", BMW_ATTR_ATK),
-                ("edit_attack", BMW_ATTR_ATK),
+            for key, offset in (
+                ("infinite_health", DATA_READ_HP),
+                ("max_poise", DATA_READ_TENACITY),
+                ("super_damage", DATA_READ_DMG_ADDITION),
+                ("edit_attack", DATA_READ_ATTACK),
             ):
-                value = self.read_player_attribute(attr_id)
-                if value is not None and math.isfinite(value):
+                value = struct.unpack(
+                    "<f", self.memory.read(self.data_address + offset, 4)
+                )[0]
+                if math.isfinite(value):
                     values[key] = value
             return values
         except (OSError, RuntimeError, struct.error):
             return {}
+
+    def _read_pbz_display_values(self) -> dict[str, float | str]:
+        values: dict[str, float | str] = {}
+        summary_parts: list[str] = []
+        try:
+            if struct.unpack(
+                "<I", self.memory.read(self.data_address + DATA_PBZ_READ_VALID, 4)
+            )[0] == 1:
+                health = struct.unpack(
+                    "<f", self.memory.read(self.data_address + DATA_PBZ_READ_HEALTH, 4)
+                )[0]
+                health_max = struct.unpack(
+                    "<f", self.memory.read(self.data_address + DATA_PBZ_READ_HEALTH_MAX, 4)
+                )[0]
+                if math.isfinite(health) and math.isfinite(health_max):
+                    health_text = (
+                        f"{self._format_pbz_number(health)} / "
+                        f"{self._format_pbz_number(health_max)}"
+                    )
+                    values["infinite_health"] = health_text
+                    summary_parts.append(f"生命 {health_text}")
+                shachi = struct.unpack(
+                    "<f", self.memory.read(self.data_address + DATA_PBZ_READ_SHACHI, 4)
+                )[0]
+                shachi_max = struct.unpack(
+                    "<f", self.memory.read(self.data_address + DATA_PBZ_READ_SHACHI_MAX, 4)
+                )[0]
+                if math.isfinite(shachi) and math.isfinite(shachi_max) and shachi_max > 0:
+                    summary_parts.append(
+                        f"煞气 {self._format_pbz_number(shachi)} / "
+                        f"{self._format_pbz_number(shachi_max)}"
+                    )
+        except (OSError, RuntimeError, struct.error):
+            pass
+
+        pointer = self.pbz_player_location_pointer()
+        if pointer is not None:
+            try:
+                position = struct.unpack("<ddd", self.memory.read(pointer, 24))
+                if all(math.isfinite(value) for value in position):
+                    text = " ".join(self._format_pbz_number(value) for value in position)
+                    values["save_position"] = text
+                    if self._saved_pbz_position is None:
+                        values["return_position"] = "未保存"
+            except (OSError, RuntimeError, struct.error):
+                pass
+        if self._saved_pbz_position is not None:
+            values["return_position"] = " ".join(
+                self._format_pbz_number(value) for value in self._saved_pbz_position
+            )
+        if summary_parts:
+            values["summary"] = "　".join(summary_parts)
+        return values
+
+    @staticmethod
+    def _format_pbz_number(value: float) -> str:
+        if abs(value - round(value)) < 0.05:
+            return str(int(round(value)))
+        return f"{value:.1f}"
 
 
 def _find_process_by_name(name: str) -> int | None:
@@ -1965,8 +2717,12 @@ class TrainerController:
             if self.active_game_key == BMW_GAME_KEY:
                 session.ensure_hooks({"get_player_pe_value", "get_float_attribute"})
             else:
-                session.ensure_pbz_trainer_indices()
-                session.ensure_hooks({"player_pawn", "attributes"})
+                session.ensure_hooks({"player_pawn"})
+                try:
+                    session.ensure_pbz_trainer_indices()
+                    session.ensure_hooks({"attributes"})
+                except Exception as error:
+                    session.pbz_value_error = str(error)
             self._session = session
             self._session_pid = pid
             for feature_key, enabled in self._states[self.active_game_key].items():
@@ -1978,11 +2734,10 @@ class TrainerController:
                         True,
                         self._value_for(self.active_game_key, feature_key),
                     )
-            self._emit(
-                "status",
-                state="connected",
-                message=f"已连接 {module.path.name}（PID {pid}），开启功能时加载对应 Hook。",
-            )
+            message = f"已连接 {module.path.name}（PID {pid}），开启功能时加载对应 Hook。"
+            if session.pbz_value_error:
+                message += f" 数值读取暂不可用：{session.pbz_value_error}"
+            self._emit("status", state="connected", message=message)
             self._emit_values()
         except Exception as error:
             if session is not None:
@@ -2042,7 +2797,6 @@ class TrainerController:
                 sound=False,
             )
             self._emit("error", message=str(error))
-            self._detach()
 
     def _handle_apply(self, game_key: str, feature_key: str, value: float | int | None) -> None:
         if not self._session or game_key != self.active_game_key:
@@ -2050,7 +2804,11 @@ class TrainerController:
             return
         spec = FEATURE_BY_KEY[game_key][feature_key]
         try:
-            if spec.action == "one_shot" and game_key == PBZ_GAME_KEY:
+            if (
+                spec.action == "one_shot"
+                and feature_key == "unlock_nightmare"
+                and game_key == PBZ_GAME_KEY
+            ):
                 exit_code = inject_and_call_export(
                     self._session.module.pid,
                     self.bridge_path,
@@ -2069,20 +2827,15 @@ class TrainerController:
             )
         except Exception as error:
             self._emit("error", message=str(error))
-            self._detach()
 
     def _apply_state(
         self, session: TrainerSession, spec: FeatureSpec, enabled: bool, value: float | int | None
     ) -> None:
-        if spec.action != "one_shot":
+        if spec.action != "one_shot" or spec.key in {"save_position", "return_position"}:
             session.ensure_feature_hooks(spec.key)
         if session.game_key == BMW_GAME_KEY:
-            if spec.key == "infinite_health":
-                session.set_flag(DATA_FLAG_PRIMARY, enabled)
-            elif spec.key == "max_poise":
-                session.set_flag(DATA_FLAG_SECONDARY, enabled)
-            elif spec.key == "super_damage":
-                session.set_flag(DATA_FLAG_SUPER_DAMAGE, enabled)
+            if spec.key in {"infinite_health", "max_poise", "super_damage"}:
+                session.set_bmw_toggle(spec.key, enabled)
             elif spec.key == "edit_attack":
                 if enabled:
                     session.enable_edit_attack(float(value or 0))
@@ -2099,6 +2852,12 @@ class TrainerController:
                 session.set_float(
                     DATA_FLAG_DAMAGE_MULTIPLIER, float(value or 0) if enabled else 0.0
                 )
+            elif spec.key == "medicine_no_decrease":
+                session.set_flag(DATA_FLAG_MEDICINE, enabled)
+            elif spec.key == "save_position":
+                session.save_pbz_position()
+            elif spec.key == "return_position":
+                session.return_pbz_position()
             elif spec.key == "game_speed":
                 session.set_game_speed(float(value or 1.0) if enabled else 1.0)
 
@@ -2131,6 +2890,7 @@ class TrainerPanel(ttk.Frame):
             for item, specs in FEATURE_SPECS.items()
         }
         self.status_var = tk.StringVar(value="切换到修改器页后自动连接。")
+        self.summary_var = tk.StringVar(value="")
         self.game_var = tk.StringVar(value=GAME_DISPLAY_NAMES[game_key])
         self.hotkey_vars: dict[str, tk.StringVar] = {}
         self.hotkey_buttons: dict[str, ttk.Button] = {}
@@ -2142,6 +2902,9 @@ class TrainerPanel(ttk.Frame):
         self._capture_original = ""
         self._capture_bound = False
         self._activated = False
+        self._connected = False
+        self._has_read_values = False
+        self._controls_ready = False
         self._resize_column_index: int | None = None
         self._resize_column_key = ""
         self._resize_start_x = 0
@@ -2162,8 +2925,11 @@ class TrainerPanel(ttk.Frame):
         ttk.Label(header, textvariable=self.status_var, style="Muted.TLabel").grid(
             row=1, column=0, sticky="w", pady=(4, 0)
         )
+        ttk.Label(header, textvariable=self.summary_var, style="Muted.TLabel").grid(
+            row=2, column=0, sticky="w", pady=(2, 0)
+        )
         ttk.Button(header, text="立即连接", command=self._reconnect).grid(
-            row=0, column=1, rowspan=2, sticky="e"
+            row=0, column=1, rowspan=3, sticky="e"
         )
 
         ttk.Label(
@@ -2316,6 +3082,12 @@ class TrainerPanel(ttk.Frame):
             )
             self.action_buttons[spec.key] = button
         self._load_hotkeys()
+        self._connected = False
+        self._has_read_values = False
+        self._controls_ready = False
+        self._update_action_controls()
+        for state_var in self.state_vars.values():
+            state_var.set("未连接")
         self._controller.set_game(game_key)
 
     def set_game(self, game_key: str) -> None:
@@ -2488,17 +3260,41 @@ class TrainerPanel(ttk.Frame):
     def _clear_read_values(self) -> None:
         for var in self.read_value_vars.values():
             var.set("—")
+        self.summary_var.set("")
+
+    def _update_action_controls(self) -> None:
+        ready = bool(self._controls_ready)
+        for button in self.action_buttons.values():
+            if isinstance(button, ToggleSwitch):
+                button.set_available(ready)
+            else:
+                button.state(["!disabled"] if ready else ["disabled"])
+
+    def _set_controls_ready(self, ready: bool) -> None:
+        ready = bool(ready)
+        if ready == self._controls_ready:
+            return
+        self._controls_ready = ready
+        self._update_action_controls()
 
     def _toggle(self, key: str) -> None:
+        if not self._controls_ready:
+            self.status_var.set("尚未读取到玩家数值，暂不能操作开关。")
+            return
         self._save_values()
         enabled = not self._states[self.active_game_key][key]
         self._controller.toggle(self.active_game_key, key, enabled, self._value_for(key))
 
     def _apply(self, key: str) -> None:
+        if not self._controls_ready:
+            self.status_var.set("尚未读取到玩家数值，暂不能操作开关。")
+            return
         self._save_values()
         self._controller.apply(self.active_game_key, key, self._value_for(key))
 
     def _on_hotkey(self, key: str) -> None:
+        if not self._controls_ready:
+            return
         spec = FEATURE_BY_KEY[self.active_game_key].get(key)
         if spec is None:
             return
@@ -2509,6 +3305,12 @@ class TrainerPanel(ttk.Frame):
 
     def _reconnect(self) -> None:
         self._activated = True
+        self._connected = False
+        self._has_read_values = False
+        self._set_controls_ready(False)
+        self._clear_read_values()
+        for state_var in self.state_vars.values():
+            state_var.set("连接中")
         self._controller.activate()
         self._controller.set_game(self.active_game_key)
         self.status_var.set("正在重新连接游戏…")
@@ -2522,20 +3324,49 @@ class TrainerPanel(ttk.Frame):
                     self.status_var.set(str(event.get("message") or ""))
                     state = event.get("state")
                     if state == "connected":
+                        self._connected = True
+                        ready = self._has_read_values or self.active_game_key == PBZ_GAME_KEY
+                        self._set_controls_ready(ready)
                         for key, state_var in self.state_vars.items():
-                            state_var.set("已开启" if self._states[self.active_game_key][key] else "已连接")
-                    elif state in {"waiting", "error"}:
+                            if ready:
+                                state_var.set(
+                                    "已开启"
+                                    if self._states[self.active_game_key][key]
+                                    else "已连接"
+                                )
+                            else:
+                                state_var.set("等待数值")
+                    elif state in {"connecting", "waiting", "error"}:
+                        self._connected = False
+                        self._has_read_values = False
+                        self._set_controls_ready(False)
                         self._clear_read_values()
+                        for state_var in self.state_vars.values():
+                            state_var.set("未连接" if state != "connecting" else "连接中")
                 elif kind == "values":
                     game_key = event.get("game_key")
                     values = event.get("values")
                     if game_key == self.active_game_key and isinstance(values, dict):
+                        self._has_read_values = bool(values)
+                        ready = self._connected and (
+                            self._has_read_values or self.active_game_key == PBZ_GAME_KEY
+                        )
+                        self._set_controls_ready(ready)
                         for key, var in self.read_value_vars.items():
                             value = values.get(key)
-                            if isinstance(value, (int, float)) and math.isfinite(float(value)):
+                            if isinstance(value, str):
+                                var.set(value)
+                            elif isinstance(value, (int, float)) and math.isfinite(float(value)):
                                 var.set(self._format_read_value(float(value)))
                             else:
                                 var.set("—")
+                        summary = values.get("summary")
+                        self.summary_var.set(summary if isinstance(summary, str) else "")
+                        for key, state_var in self.state_vars.items():
+                            if ready:
+                                state_var.set("已开启" if self._states[self.active_game_key][key] else "已连接")
+                            else:
+                                state_var.set("等待数值")
                 elif kind == "state":
                     game_key = event.get("game_key")
                     feature_key = event.get("feature_key")
